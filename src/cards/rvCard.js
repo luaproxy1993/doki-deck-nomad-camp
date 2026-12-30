@@ -431,6 +431,7 @@ export class RvCardController {
 
     const openChat = (e) => {
       e.stopPropagation();
+      if (this.dragMoved) return;
       this.onSelectOc(visitor.id);
     };
     wrap.addEventListener('click', openChat);

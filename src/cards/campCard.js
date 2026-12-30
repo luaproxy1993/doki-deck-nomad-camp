@@ -130,7 +130,7 @@ export class CampCardController {
       btn.type = 'button';
       btn.className = 'cam-btn' + (idx === this.currentVantageIdx ? ' is-active' : '');
       btn.dataset.vantageIdx = String(idx);
-      btn.innerHTML = `${ICONS[v.icon] || ''}<span>${v.name}</span>`;
+      btn.innerHTML = `${ICONS[v.icon] || ''}<span>${v.label || v.name || ''}</span>`;
       btn.addEventListener('click', () => this.selectVantage(idx));
       this.camBarEl.appendChild(btn);
     });
@@ -144,7 +144,7 @@ export class CampCardController {
     this.velYaw = 0;
     this.velPitch = 0;
     if (this.vantageLabelEl) {
-      this.vantageLabelEl.textContent = v.name;
+      this.vantageLabelEl.textContent = v.label || v.name || '全景';
     }
     this.camBarEl.querySelectorAll('.cam-btn').forEach((b, i) => {
       b.classList.toggle('is-active', i === idx);

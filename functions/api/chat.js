@@ -104,7 +104,7 @@ export async function onRequestPost(context) {
     let reply = String(data?.choices?.[0]?.message?.content || '').trim();
     reply = reply
       .replace(/[（(][^）)]{1,24}[）)]/g, '')
-      .replace(/*[^*]{1,24}*/g, '')
+      .replace(new RegExp('\\*[^*]{1,24}\\*', 'g'), '')
       .replace(/^["「『]+|["」』]+$/g, '')
       .trim();
 
