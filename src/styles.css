@@ -824,7 +824,7 @@ body {
 /* ==================== Portrait Safe-Area Bubble Guard ==================== */
 .rv-oc-bubble.is-high-slot {
   bottom: auto;
-  top: max(12%, 72px);
+  top: 54%;
 }
 
 /* ==================== Real-Time Character Locator Map (0px Warm Hard-Edge) ==================== */
