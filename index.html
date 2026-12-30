@@ -39,6 +39,10 @@
           <span data-icon="fire"></span>
           <span id="gather-label">围炉</span>
         </button>
+        <button type="button" class="hud-btn" id="btn-map" title="实时角色定位地图">
+          <span data-icon="map"></span>
+          <span>地图</span>
+        </button>
         <button type="button" class="hud-btn" id="btn-audio" title="Lofi 与雨声混音">
           <span data-icon="music"></span>
           <span id="audio-btn-label">音景</span>
@@ -113,6 +117,9 @@
       <button type="submit" class="chat-send">发送</button>
     </form>
   </aside>
+
+  <!-- Real-Time Character Locator Interactive Map Overlay -->
+  <div id="map-overlay" class="map-overlay hidden"></div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

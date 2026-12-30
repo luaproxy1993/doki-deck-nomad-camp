@@ -130,7 +130,7 @@ export class CampCardController {
       btn.type = 'button';
       btn.className = 'cam-btn' + (idx === this.currentVantageIdx ? ' is-active' : '');
       btn.dataset.vantageIdx = String(idx);
-      btn.innerHTML = `${ICONS[v.icon] || ''}<span>${v.label || v.name || ''}</span>`;
+      btn.innerHTML = `${ICONS[v.ico || v.icon] || ''}<span>${v.short || v.label || v.name || ''}</span>`;
       btn.addEventListener('click', () => this.selectVantage(idx));
       this.camBarEl.appendChild(btn);
     });
@@ -149,6 +149,27 @@ export class CampCardController {
     this.camBarEl.querySelectorAll('.cam-btn').forEach((b, i) => {
       b.classList.toggle('is-active', i === idx);
     });
+  }
+
+  getCurrentVantageId() {
+    const v = CAMERA_VANTAGES[this.currentVantageIdx];
+    return v ? v.id : 'overview';
+  }
+
+  selectVantageById(vantageId) {
+    const idx = CAMERA_VANTAGES.findIndex((v) => v.id === vantageId);
+    if (idx >= 0) {
+      this.selectVantage(idx);
+    }
+  }
+
+  focusOc(ocId) {
+    if (!ocId) return;
+    this.focusedOcId = ocId;
+    if (this.ocSystem) {
+      this.ocSystem.setFocused(ocId);
+    }
+    this.selectVantageById('follow');
   }
 
   toggleGather() {
@@ -247,7 +268,7 @@ export class CampCardController {
     this.orbitPitch = THREE.MathUtils.lerp(this.orbitPitch, this.targetOrbitPitch, 0.14);
 
     const v = CAMERA_VANTAGES[this.currentVantageIdx];
-    if (v.follow) {
+    if (v.id === 'follow' || v.follow) {
       const present = this.ocSystem.getPresentOcIds();
       if (!present.includes(this.focusedOcId) && present.length > 0) {
         this.focusedOcId = present[0];

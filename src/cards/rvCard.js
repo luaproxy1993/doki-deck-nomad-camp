@@ -417,7 +417,8 @@ export class RvCardController {
     img.style.filter = `${slot.tint} drop-shadow(0 10px 18px rgba(10, 6, 3, 0.55))`;
 
     const bubble = document.createElement('div');
-    bubble.className = 'rv-oc-bubble';
+    const isHighSlot = slot.y - slot.heightPct < 18;
+    bubble.className = isHighSlot ? 'rv-oc-bubble is-high-slot' : 'rv-oc-bubble';
     bubble.innerHTML = `
       <div class="rv-oc-bubble-head">
         <span>${profile.name}</span>
@@ -581,10 +582,22 @@ export class RvCardController {
     this.closeCloseup();
   }
 
+  panToVisitingOc() {
+    const scene = RV_SCENES.find((s) => s.id === this.currentRoomId);
+    const visitors = deckLedger.getOcsInRvRoom(this.currentRoomId);
+    if (visitors.length > 0 && scene && scene.ocSlot && this.panMin < 0) {
+      const cw = parseFloat(this.canvasEl.style.width) || window.innerWidth;
+      const targetX = -(scene.ocSlot.x / 100) * cw + window.innerWidth * 0.5;
+      this.panX = Math.max(this.panMin, Math.min(this.panMax, targetX));
+      this.applyPanTransform();
+    }
+  }
+
   resume() {
     this.active = true;
     this.recomputePanBounds(false);
     this.renderVisitingOc();
+    this.panToVisitingOc();
     this.updateRoomPresenceDots();
     this.videoEl.play().catch(() => {});
   }

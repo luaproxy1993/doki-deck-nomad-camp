@@ -2,6 +2,7 @@
 import './styles.css';
 import { ICONS, mountIcons } from './icons.js';
 import { deckLedger, OC_NAMES, RV_ROOM_NAMES } from './deck/deckLedger.js';
+import { DeckMapController } from './deck/deckMap.js';
 import { sharedAudio } from './deck/sharedAudio.js';
 import { RvCardController } from './cards/rvCard.js';
 import { CampCardController } from './cards/campCard.js';
@@ -20,6 +21,8 @@ const hudResText = document.getElementById('hud-res-text');
 const btnLedger = document.getElementById('btn-ledger');
 const btnGather = document.getElementById('btn-gather');
 const gatherLabel = document.getElementById('gather-label');
+const btnMap = document.getElementById('btn-map');
+const mapOverlay = document.getElementById('map-overlay');
 const btnAudio = document.getElementById('btn-audio');
 const btnSwitchCard = document.getElementById('btn-switch-card');
 const switchCardIcon = document.getElementById('switch-card-icon');
@@ -105,13 +108,19 @@ deckLedger.subscribe((state, meta) => {
 });
 
 // ==================== Smooth 0.35s Cross-Card Switch ====================
-function switchCard(target) {
-  if (switching || target === activeCard) return;
+function switchCard(target, afterSwitch) {
+  if (switching) return;
+  if (target === activeCard) {
+    if (typeof afterSwitch === 'function') afterSwitch();
+    return;
+  }
   switching = true;
 
   audioPanel.classList.add('hidden');
   closeupModal.classList.add('hidden');
   chatDrawer.classList.add('hidden');
+  deckMap.close();
+  btnMap.classList.remove('is-active');
 
   sharedAudio.playDoorTransition();
   deckVeil.classList.add('is-active');
@@ -135,6 +144,7 @@ function switchCard(target) {
       switchCardIcon.innerHTML = ICONS.rv || '';
 
       campCard.resume();
+      if (typeof afterSwitch === 'function') afterSwitch();
     } else {
       campCard.pause();
       campView.classList.add('hidden');
@@ -150,6 +160,7 @@ function switchCard(target) {
       switchCardIcon.innerHTML = ICONS.tipi || '';
 
       rvCard.resume();
+      if (typeof afterSwitch === 'function') afterSwitch();
     }
 
     updateHudOffset();
@@ -162,6 +173,53 @@ function switchCard(target) {
   }, 180);
 }
 
+function navigateTo({ card, roomId, vantageId, ocId } = {}) {
+  const targetCard = card || activeCard;
+  const applyTarget = () => {
+    if (targetCard === 'rv') {
+      if (roomId) {
+        rvCard.selectRoom(roomId, { silent: Boolean(ocId) });
+      }
+      if (ocId) {
+        rvCard.panToVisitingOc();
+        const nm = OC_NAMES[ocId] || ocId;
+        showToast(`已定位到 ${nm}，点画面即可搭话`);
+      }
+    } else if (targetCard === 'camp') {
+      if (ocId) {
+        campCard.focusOc(ocId);
+        const nm = OC_NAMES[ocId] || ocId;
+        showToast(`已跟拍定位到 ${nm}，点角色即可搭话`);
+      } else if (vantageId) {
+        campCard.selectVantageById(vantageId);
+      }
+    }
+  };
+
+  if (targetCard !== activeCard) {
+    switchCard(targetCard, applyTarget);
+  } else {
+    applyTarget();
+  }
+}
+
+const deckMap = new DeckMapController({
+  overlayEl: mapOverlay,
+  getActiveCard: () => activeCard,
+  getActiveRvRoom: () => rvCard.currentRoomId,
+  getActiveCampVantage: () => campCard.getCurrentVantageId(),
+  onNavigate: navigateTo,
+  onTickWorld: () => deckLedger.tickDeckWorld(),
+});
+
+btnMap.addEventListener('click', () => {
+  audioPanel.classList.add('hidden');
+  closeupModal.classList.add('hidden');
+  chatDrawer.classList.add('hidden');
+  const open = deckMap.toggle();
+  btnMap.classList.toggle('is-active', open);
+});
+
 btnSwitchCard.addEventListener('click', () => {
   switchCard(activeCard === 'rv' ? 'camp' : 'rv');
 });
@@ -169,6 +227,8 @@ btnSwitchCard.addEventListener('click', () => {
 btnLedger.addEventListener('click', () => {
   audioPanel.classList.add('hidden');
   chatDrawer.classList.add('hidden');
+  deckMap.close();
+  btnMap.classList.remove('is-active');
   rvCard.openCloseup('ledger');
 });
 
@@ -271,6 +331,8 @@ function openChat(ocId) {
   activeChatOcId = ocId;
   audioPanel.classList.add('hidden');
   closeupModal.classList.add('hidden');
+  deckMap.close();
+  btnMap.classList.remove('is-active');
 
   const loc = deckLedger.getOcLocation(ocId);
   chatNameEl.textContent = profile.name;
@@ -383,6 +445,10 @@ updateHudOffset();
 
 // Expose clean QA / inspection bridge
 window.__DECK_APP__ = {
+  openMap: () => { deckMap.open(); btnMap.classList.add('is-active'); },
+  closeMap: () => { deckMap.close(); btnMap.classList.remove('is-active'); },
+  isMapOpen: () => deckMap.isOpen,
+  navigateTo,
   getState: () => deckLedger.getState(),
   getActiveCard: () => activeCard,
   switchCard,

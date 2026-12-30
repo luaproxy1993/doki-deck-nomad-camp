@@ -819,3 +819,444 @@ body {
     width: auto;
   }
 }
+
+
+/* ==================== Portrait Safe-Area Bubble Guard ==================== */
+.rv-oc-bubble.is-high-slot {
+  bottom: auto;
+  top: max(12%, 72px);
+}
+
+/* ==================== Real-Time Character Locator Map (0px Warm Hard-Edge) ==================== */
+.map-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(var(--hud-offset) + 10px);
+}
+
+.map-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 7, 5, 0.72);
+}
+
+.map-panel {
+  position: relative;
+  z-index: 1;
+  width: min(860px, 100%);
+  max-height: calc(100dvh - var(--hud-offset) - 26px - env(safe-area-inset-top, 0px));
+  background: var(--ink-dark);
+  border: 1px solid var(--cream-dim);
+  display: flex;
+  flex-direction: column;
+}
+
+.map-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.map-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--cream);
+}
+
+.map-subtitle {
+  font-size: 11px;
+  color: var(--gold);
+}
+
+.map-body {
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Desktop default: Side-by-side (RV Left, Bridge Center, Camp Right) */
+.map-zones-layout {
+  display: grid;
+  grid-template-columns: 1.18fr auto 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.map-zone-rv {
+  order: 1;
+}
+
+.map-bridge {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 4px;
+  background: transparent;
+  border: none;
+  color: var(--cream-dim);
+  cursor: pointer;
+}
+
+.map-bridge:hover {
+  color: var(--gold);
+}
+
+.map-bridge-line {
+  flex: 1;
+  width: 0;
+  min-height: 24px;
+  border-left: 1.5px dashed var(--border);
+}
+
+.map-bridge-label {
+  writing-mode: vertical-rl;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 6px 4px;
+  background: var(--ink-mid);
+  border: 1px solid var(--border);
+  color: var(--gold);
+}
+
+.map-zone-camp {
+  order: 3;
+}
+
+.map-zone {
+  background: #14100d;
+  border: 1px solid var(--border);
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.map-zone-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.map-zone-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 5px;
+  background: var(--ink-mid);
+  border: 1px solid var(--border);
+  color: var(--gold);
+}
+
+.map-zone-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cream);
+}
+
+.map-zone-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--cream-dim);
+}
+
+.map-camp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.map-rv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.map-node {
+  background: var(--ink-mid);
+  border: 1px solid var(--border);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  min-height: 62px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.map-node:hover {
+  border-color: var(--cream-dim);
+  background: #30261f;
+}
+
+.map-node.has-oc {
+  border-color: #6f5a44;
+}
+
+.map-node.is-player-here {
+  border: 2px solid var(--terracotta);
+  background: #2b1d17;
+  padding: 6px 7px;
+}
+
+.map-node-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-node-num {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--cream-dim);
+}
+
+.map-node-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-here-tag {
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  background: var(--terracotta);
+  color: #fff6ea;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.map-node-sub {
+  font-size: 10px;
+  color: var(--cream-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-node-ocs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.map-node-ocs:empty {
+  display: none;
+}
+
+/* Circular OC Avatar Badges inside Map Nodes */
+.map-oc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px 3px 3px;
+  background: #14100d;
+  border: 1px solid var(--gold);
+  color: var(--cream);
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+}
+
+.map-oc-badge:hover {
+  background: #241b15;
+  border-color: var(--terracotta-hi);
+}
+
+.map-oc-avatar-ring {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid var(--gold);
+  background: #28201b;
+  flex-shrink: 0;
+}
+
+.map-oc-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+  display: block;
+}
+
+.map-oc-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.map-oc-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.map-oc-act {
+  font-size: 10px;
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+/* Map Footer Ticker + Tick Button */
+.map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  background: #0f0b09;
+  border-top: 1px solid var(--border);
+}
+
+.map-ticker-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-res-line {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.map-event-line {
+  font-size: 11px;
+  color: var(--cream-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-tick-btn {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--ink-mid);
+  border: 1px solid var(--cream-dim);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.map-tick-btn:hover {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #fff6ea;
+}
+
+/* ==================== Mobile Portrait (<=768px) Native Stacked Map & Compact HUD ==================== */
+@media (max-width: 768px) {
+  .map-overlay {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 8px calc(var(--hud-offset) + 8px);
+  }
+  .map-body {
+    padding: 9px;
+  }
+  .map-zones-layout {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  /* Portrait: Camp on TOP, Dashed Walkway in MIDDLE, RV Cabin on BOTTOM */
+  .map-zone-camp {
+    order: 1;
+  }
+  .map-bridge {
+    order: 2;
+    flex-direction: row;
+    padding: 2px 4px;
+  }
+  .map-bridge-line {
+    width: auto;
+    min-height: 0;
+    height: 0;
+    border-left: none;
+    border-top: 1.5px dashed var(--border);
+  }
+  .map-bridge-label {
+    writing-mode: horizontal-tb;
+    padding: 3px 8px;
+    letter-spacing: 0.1em;
+  }
+  .map-zone-rv {
+    order: 3;
+  }
+  .map-node {
+    min-height: 54px;
+    padding: 6px 7px;
+  }
+  .map-node.is-player-here {
+    padding: 5px 6px;
+  }
+  .map-oc-avatar-ring {
+    width: 24px;
+    height: 24px;
+  }
+  .map-oc-act {
+    max-width: 82px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hud-bar {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .hud-brand {
+    padding: 4px 6px;
+    gap: 5px;
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  .hud-tag {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  .hud-sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud-actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .hud-btn {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .chat-drawer {
+    max-height: min(380px, calc(100dvh - var(--hud-offset) - 24px - env(safe-area-inset-top, 0px)));
+  }
+}
