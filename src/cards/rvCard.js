@@ -1,0 +1,590 @@
+// Card 1: NOMAD-09 Warm High-Tech RV (2D Video Loops + Foreground Mask OC Visits)
+import { deckLedger, OC_NAMES } from '../deck/deckLedger.js';
+import { OC_PROFILES } from './dialogueData.js';
+
+export const RV_SCENES = [
+  {
+    id: 'rv01_cockpit',
+    num: '01',
+    name: '驾驶室',
+    short: '驾驶室',
+    video: './videos/rv01_cockpit_camp.mp4',
+    ocSlot: null,
+    hotspots: [
+      { x: 44, y: 58, label: '营地中控电台', closeup: 'radio' },
+      { x: 58, y: 78, label: '啜一口热饮', action: 'sipMug' },
+    ],
+  },
+  {
+    id: 'rv02_kitchen',
+    num: '02',
+    name: '开放式小厨房',
+    short: '小厨房',
+    video: './videos/rv02_kitchen_camp.mp4',
+    ocSlot: {
+      x: 56,
+      y: 84,
+      heightPct: 74,
+      fgMask: './assets/masks/rv02_kitchen_fg.png',
+      tint: 'brightness(0.95) saturate(1.06) sepia(0.14)',
+    },
+    hotspots: [
+      { x: 43, y: 60, label: '自热餐盒补给', closeup: 'kitchen' },
+      { x: 71, y: 62, label: '恒温烧水壶', closeup: 'kitchen' },
+    ],
+  },
+  {
+    id: 'rv03_desk',
+    num: '03',
+    name: '双屏工作台',
+    short: '工作台',
+    video: './videos/rv03_desk_camp.mp4',
+    ocSlot: {
+      x: 42,
+      y: 92,
+      heightPct: 75,
+      fgMask: './assets/masks/rv03_desk_fg.png',
+      tint: 'brightness(0.93) saturate(1.05) sepia(0.15)',
+    },
+    hotspots: [
+      { x: 82, y: 57, label: '黄铜咖啡机', closeup: 'coffee' },
+      { x: 54, y: 44, label: '营地共享动态', closeup: 'ledger' },
+    ],
+  },
+  {
+    id: 'rv04_bedroom',
+    num: '04',
+    name: '温馨卧室',
+    short: '卧室',
+    video: './videos/rv04_bedroom_camp.mp4',
+    ocSlot: {
+      x: 71,
+      y: 88,
+      heightPct: 70,
+      fgMask: './assets/masks/rv04_bedroom_fg.png',
+      tint: 'brightness(0.93) saturate(1.08) sepia(0.18)',
+    },
+    hotspots: [
+      { x: 53, y: 64, label: '近景撸橘猫', closeup: 'cat' },
+      { x: 28, y: 52, label: '抱一抱毛绒熊', action: 'hugPlush' },
+    ],
+  },
+  {
+    id: 'rv05_shower',
+    num: '05',
+    name: '天窗淋浴间',
+    short: '淋浴间',
+    video: './videos/rv05_shower_camp.mp4',
+    ocSlot: null,
+    hotspots: [
+      { x: 49, y: 20, label: '天窗听雨', action: 'listenSkylight' },
+      { x: 33, y: 64, label: '擦擦雾气镜', action: 'wipeMirror' },
+    ],
+  },
+  {
+    id: 'rv06_storage',
+    num: '06',
+    name: '智能收纳仓',
+    short: '收纳仓',
+    video: './videos/rv06_storage_camp.mp4',
+    ocSlot: null,
+    hotspots: [
+      { x: 28, y: 46, label: '查看共享物资账本', closeup: 'ledger' },
+      { x: 66, y: 74, label: '补充自热餐盒', closeup: 'kitchen' },
+    ],
+  },
+  {
+    id: 'rv07_airlock',
+    num: '07',
+    name: '回收玄关',
+    short: '玄关',
+    video: './videos/rv07_airlock_camp.mp4',
+    ocSlot: {
+      x: 47,
+      y: 93,
+      heightPct: 75,
+      fgMask: null,
+      tint: 'brightness(0.92) saturate(1.04) sepia(0.14)',
+    },
+    hotspots: [
+      { x: 22, y: 46, label: '推门前往雨夜营地', action: 'goCamp' },
+      { x: 75, y: 64, label: '拆开补给箱', closeup: 'kitchen' },
+    ],
+  },
+  {
+    id: 'rv08_lounge',
+    num: '08',
+    name: '全景观景卡座',
+    short: '观景卡座',
+    video: './videos/rv08_lounge_camp.mp4',
+    ocSlot: {
+      x: 68,
+      y: 95,
+      heightPct: 76,
+      fgMask: './assets/masks/rv08_lounge_fg.png',
+      tint: 'brightness(0.94) saturate(1.05) sepia(0.15)',
+    },
+    hotspots: [
+      { x: 56, y: 64, label: '黑胶电台频道', closeup: 'radio' },
+      { x: 22, y: 74, label: '窝进卡座发呆', action: 'relaxLounge' },
+    ],
+  },
+];
+
+export class RvCardController {
+  constructor({ stageEl, roomBarEl, roomLabelEl, modalEl, onSelectOc, onGoCamp, onToast }) {
+    this.stageEl = stageEl;
+    this.roomBarEl = roomBarEl;
+    this.roomLabelEl = roomLabelEl;
+    this.modalEl = modalEl;
+    this.onSelectOc = onSelectOc;
+    this.onGoCamp = onGoCamp;
+    this.onToast = onToast;
+
+    this.active = true;
+    this.currentRoomId = deckLedger.getState().activeRvRoom || 'rv01_cockpit';
+
+    // Horizontal pan + inertial momentum state (for portrait mobile & narrow screens)
+    this.panX = 0;
+    this.panMin = 0;
+    this.panMax = 0;
+    this.dragging = false;
+    this.dragMoved = false;
+    this.lastClientX = 0;
+    this.velocity = 0;
+    this.momentumRaf = null;
+
+    this.buildDom();
+    this.bindPanEvents();
+    this.renderRoomButtons();
+    this.selectRoom(this.currentRoomId, { silent: true });
+
+    this.unsubLedger = deckLedger.subscribe(() => {
+      this.renderVisitingOc();
+      this.updateRoomPresenceDots();
+      if (!this.modalEl.classList.contains('hidden') && this.openCloseupId) {
+        this.renderCloseupContent(this.openCloseupId);
+      }
+    });
+  }
+
+  buildDom() {
+    this.stageEl.innerHTML = `
+      <div class="rv-pan-canvas" id="rv-pan-canvas">
+        <video class="rv-video" id="rv-video" autoplay loop muted playsinline preload="auto"></video>
+        <div class="rv-oc-layer" id="rv-oc-layer"></div>
+        <img class="rv-fg-mask hidden" id="rv-fg-mask" alt="" draggable="false" />
+        <div class="rv-hotspot-layer" id="rv-hotspot-layer"></div>
+      </div>
+    `;
+    this.canvasEl = this.stageEl.querySelector('#rv-pan-canvas');
+    this.videoEl = this.stageEl.querySelector('#rv-video');
+    this.ocLayerEl = this.stageEl.querySelector('#rv-oc-layer');
+    this.fgMaskEl = this.stageEl.querySelector('#rv-fg-mask');
+    this.hotspotLayerEl = this.stageEl.querySelector('#rv-hotspot-layer');
+
+    window.addEventListener('resize', () => this.recomputePanBounds(true));
+  }
+
+  recomputePanBounds(center = false) {
+    const vw = window.innerWidth;
+    const vh = Math.max(1, window.innerHeight);
+    const aspect = vw / vh;
+    const videoAspect = 16 / 9;
+
+    let canvasW, canvasH;
+    if (aspect >= videoAspect) {
+      canvasW = vw;
+      canvasH = vw / videoAspect;
+    } else {
+      canvasH = vh;
+      canvasW = vh * videoAspect;
+    }
+
+    this.canvasEl.style.width = `${Math.ceil(canvasW)}px`;
+    this.canvasEl.style.height = `${Math.ceil(canvasH)}px`;
+
+    const overflowX = Math.max(0, canvasW - vw);
+    this.panMin = -overflowX;
+    this.panMax = 0;
+
+    if (center) {
+      this.panX = -overflowX * 0.5;
+    } else {
+      this.panX = Math.max(this.panMin, Math.min(this.panMax, this.panX));
+    }
+    this.applyPanTransform();
+  }
+
+  applyPanTransform() {
+    const vh = window.innerHeight;
+    const ch = parseFloat(this.canvasEl.style.height) || vh;
+    const offsetY = Math.min(0, (vh - ch) * 0.5);
+    this.canvasEl.style.transform = `translate3d(${this.panX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
+  }
+
+  bindPanEvents() {
+    const onDown = (e) => {
+      if (!this.active) return;
+      if (e.target.closest('.rv-hotspot, .rv-oc-wrap, .rv-oc-bubble')) return;
+      this.dragging = true;
+      this.dragMoved = false;
+      this.velocity = 0;
+      this.lastClientX = e.clientX;
+      if (this.momentumRaf) {
+        cancelAnimationFrame(this.momentumRaf);
+        this.momentumRaf = null;
+      }
+    };
+
+    const onMove = (e) => {
+      if (!this.dragging || !this.active) return;
+      const dx = e.clientX - this.lastClientX;
+      this.lastClientX = e.clientX;
+      if (Math.abs(dx) > 2) this.dragMoved = true;
+      // Strictly clamped inside current room — never switches room on swipe!
+      const next = Math.max(this.panMin, Math.min(this.panMax, this.panX + dx));
+      this.velocity = dx * 0.85 + this.velocity * 0.15;
+      this.panX = next;
+      this.applyPanTransform();
+    };
+
+    const onUp = () => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      if (Math.abs(this.velocity) > 0.6 && this.panMin < 0) {
+        const step = () => {
+          this.velocity *= 0.92;
+          if (Math.abs(this.velocity) < 0.35) {
+            this.momentumRaf = null;
+            return;
+          }
+          const next = this.panX + this.velocity;
+          if (next <= this.panMin || next >= this.panMax) {
+            this.panX = Math.max(this.panMin, Math.min(this.panMax, next));
+            this.applyPanTransform();
+            this.momentumRaf = null;
+            return;
+          }
+          this.panX = next;
+          this.applyPanTransform();
+          this.momentumRaf = requestAnimationFrame(step);
+        };
+        this.momentumRaf = requestAnimationFrame(step);
+      }
+    };
+
+    this.stageEl.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+
+  renderRoomButtons() {
+    this.roomBarEl.innerHTML = '';
+    RV_SCENES.forEach((sc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cam-btn rv-room-btn';
+      btn.dataset.roomId = sc.id;
+      btn.innerHTML = `
+        <span class="rv-room-num">${sc.num}</span>
+        <span class="rv-room-short">${sc.short}</span>
+        <span class="rv-presence-dot hidden" aria-hidden="true"></span>
+      `;
+      btn.addEventListener('click', () => this.selectRoom(sc.id));
+      this.roomBarEl.appendChild(btn);
+    });
+    this.updateRoomPresenceDots();
+  }
+
+  updateRoomPresenceDots() {
+    const btns = this.roomBarEl.querySelectorAll('.rv-room-btn');
+    btns.forEach((btn) => {
+      const rid = btn.dataset.roomId;
+      const visitors = deckLedger.getOcsInRvRoom(rid);
+      const dot = btn.querySelector('.rv-presence-dot');
+      if (dot) {
+        dot.classList.toggle('hidden', visitors.length === 0);
+        if (visitors.length > 0) {
+          btn.title = `${visitors.map((v) => v.name).join('、')}正在这里`;
+        } else {
+          btn.title = '';
+        }
+      }
+    });
+  }
+
+  selectRoom(roomId, { silent = false } = {}) {
+    const scene = RV_SCENES.find((s) => s.id === roomId) || RV_SCENES[0];
+    this.currentRoomId = scene.id;
+    deckLedger.setActiveRvRoom(scene.id);
+
+    if (this.roomLabelEl) {
+      this.roomLabelEl.textContent = `${scene.num} ${scene.name}`;
+    }
+
+    this.roomBarEl.querySelectorAll('.rv-room-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.roomId === scene.id);
+    });
+
+    if (this.videoEl.getAttribute('src') !== scene.video) {
+      this.videoEl.src = scene.video;
+      this.videoEl.load();
+      this.videoEl.play().catch(() => {});
+    }
+
+    this.recomputePanBounds(true);
+    this.renderHotspots(scene);
+    this.renderVisitingOc();
+    this.updateRoomPresenceDots();
+
+    // If a visiting OC is in this room on mobile, softly pan toward them
+    const visitors = deckLedger.getOcsInRvRoom(scene.id);
+    if (visitors.length > 0 && scene.ocSlot && this.panMin < 0) {
+      const cw = parseFloat(this.canvasEl.style.width) || window.innerWidth;
+      const targetX = -(scene.ocSlot.x / 100) * cw + window.innerWidth * 0.5;
+      this.panX = Math.max(this.panMin, Math.min(this.panMax, targetX));
+      this.applyPanTransform();
+    }
+
+    if (!silent && visitors.length > 0) {
+      const v = visitors[0];
+      this.onToast(`${v.name}正在${scene.short}：${v.activity}`);
+    }
+  }
+
+  renderHotspots(scene) {
+    this.hotspotLayerEl.innerHTML = '';
+    scene.hotspots.forEach((hs, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rv-hotspot';
+      btn.style.left = `${hs.x}%`;
+      btn.style.top = `${hs.y}%`;
+      btn.style.animationDelay = `${(idx * 2.1).toFixed(1)}s`;
+      btn.setAttribute('aria-label', hs.label);
+      btn.title = hs.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (hs.closeup) {
+          this.openCloseup(hs.closeup);
+        } else if (hs.action) {
+          this.runAction(hs.action);
+        }
+      });
+      this.hotspotLayerEl.appendChild(btn);
+    });
+  }
+
+  renderVisitingOc() {
+    const scene = RV_SCENES.find((s) => s.id === this.currentRoomId);
+    const visitors = deckLedger.getOcsInRvRoom(this.currentRoomId);
+    this.ocLayerEl.innerHTML = '';
+
+    if (!scene || !scene.ocSlot || visitors.length === 0) {
+      this.fgMaskEl.classList.add('hidden');
+      this.fgMaskEl.removeAttribute('src');
+      return;
+    }
+
+    const slot = scene.ocSlot;
+    const visitor = visitors[0];
+    const profile = OC_PROFILES[visitor.id];
+
+    // Mount foreground occlusion mask ONLY when an OC is behind the furniture
+    if (slot.fgMask) {
+      if (this.fgMaskEl.getAttribute('src') !== slot.fgMask) {
+        this.fgMaskEl.src = slot.fgMask;
+      }
+      this.fgMaskEl.classList.remove('hidden');
+    } else {
+      this.fgMaskEl.classList.add('hidden');
+    }
+
+    const wrap = document.createElement('div');
+    wrap.className = 'rv-oc-wrap';
+    wrap.dataset.ocId = visitor.id;
+    wrap.style.left = `${slot.x}%`;
+    wrap.style.top = `${slot.y}%`;
+    wrap.style.height = `${slot.heightPct}%`;
+
+    const img = document.createElement('img');
+    img.className = 'rv-oc-sprite';
+    img.src = profile.sprite;
+    img.alt = profile.name;
+    img.draggable = false;
+    img.style.filter = `${slot.tint} drop-shadow(0 10px 18px rgba(10, 6, 3, 0.55))`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'rv-oc-bubble';
+    bubble.innerHTML = `
+      <div class="rv-oc-bubble-head">
+        <span>${profile.name}</span>
+        <span class="rv-oc-bubble-act">${visitor.activity}</span>
+      </div>
+      <div class="rv-oc-bubble-text">${visitor.bubble}</div>
+    `;
+
+    wrap.appendChild(img);
+    wrap.appendChild(bubble);
+
+    const openChat = (e) => {
+      e.stopPropagation();
+      this.onSelectOc(visitor.id);
+    };
+    wrap.addEventListener('click', openChat);
+    bubble.addEventListener('click', openChat);
+
+    this.ocLayerEl.appendChild(wrap);
+  }
+
+  runAction(action) {
+    if (action === 'goCamp') {
+      this.onGoCamp();
+    } else if (action === 'sipMug') {
+      this.onToast('抿了一口暖热饮，窗外雨滴正打在挡风玻璃上');
+    } else if (action === 'hugPlush') {
+      deckLedger.petCatByPlayer();
+      this.onToast('顺手捏了捏床头毛绒熊，旁边的橘猫翻了个身');
+    } else if (action === 'listenSkylight') {
+      this.onToast('雨点轻轻敲着天窗玻璃，绿萝叶子沾着水汽');
+    } else if (action === 'wipeMirror') {
+      this.onToast('抹开一层热雾，镜子里透出琥珀色壁灯光');
+    } else if (action === 'relaxLounge') {
+      this.onToast('窝进卡座毛毯里看松林夜雨，舒服得不想动');
+    }
+  }
+
+  openCloseup(id) {
+    this.openCloseupId = id;
+    this.renderCloseupContent(id);
+    this.modalEl.classList.remove('hidden');
+  }
+
+  closeCloseup() {
+    this.openCloseupId = null;
+    this.modalEl.classList.add('hidden');
+  }
+
+  renderCloseupContent(id) {
+    const st = deckLedger.getState();
+    const res = st.resources;
+    const titleEl = this.modalEl.querySelector('#closeup-title');
+    const bodyEl = this.modalEl.querySelector('#closeup-body');
+
+    if (id === 'kitchen') {
+      titleEl.textContent = '小厨房 · 自热料理台';
+      bodyEl.innerHTML = `
+        <div class="cu-stat-row">
+          <span>当前自热餐盒库存</span>
+          <strong class="cu-accent">${res.food} 份</strong>
+        </div>
+        <p class="cu-desc">营地里的朋友溜进车里串门时，嘴馋会顺手炫掉小厨房的自热锅，库存与共享账本实时同步。</p>
+        <div class="cu-actions">
+          <button type="button" class="cu-btn is-primary" id="cu-heat-meal" ${res.food <= 0 ? 'disabled' : ''}>热一盒番茄牛腩 (-1)</button>
+          <button type="button" class="cu-btn" id="cu-restock-meal">无人机补货 (+3)</button>
+        </div>
+      `;
+      bodyEl.querySelector('#cu-heat-meal')?.addEventListener('click', () => {
+        deckLedger.consumeFoodByPlayer('番茄牛腩自热锅');
+        this.onToast('自热锅开始冒热气，满车都是番茄牛腩香');
+      });
+      bodyEl.querySelector('#cu-restock-meal')?.addEventListener('click', () => {
+        deckLedger.restockFood(3);
+        this.onToast('蜂鸟-04 刚往收纳仓补了 3 盒自热餐');
+      });
+    } else if (id === 'cat') {
+      titleEl.textContent = '暖光卧室 · 熟睡橘猫';
+      bodyEl.innerHTML = `
+        <div class="cu-stat-row">
+          <span>橘猫心情值</span>
+          <strong class="cu-accent">${res.catMood}%</strong>
+        </div>
+        <p class="cu-desc">这只橘猫白天在营地火炉边打盹，下雨就钻回房车粗针织毛毯里当暖手宝。</p>
+        <div class="cu-actions">
+          <button type="button" class="cu-btn is-primary" id="cu-pet-cat">轻轻挠下巴 (+4%)</button>
+        </div>
+      `;
+      bodyEl.querySelector('#cu-pet-cat')?.addEventListener('click', () => {
+        deckLedger.petCatByPlayer();
+        this.onToast('橘猫发出拖拉机一样的呼噜声');
+      });
+    } else if (id === 'coffee') {
+      titleEl.textContent = '双屏工位 · 黄铜咖啡机';
+      bodyEl.innerHTML = `
+        <div class="cu-stat-row">
+          <span>剩余咖啡豆 / 胶囊</span>
+          <strong class="cu-accent">${res.coffee} 杯</strong>
+        </div>
+        <p class="cu-desc">中深烘坚果焦糖风味，老周和阿澈串门时常来这里蹭一杯。</p>
+        <div class="cu-actions">
+          <button type="button" class="cu-btn is-primary" id="cu-brew-coffee" ${res.coffee <= 0 ? 'disabled' : ''}>萃取一杯焦糖拿铁 (-1)</button>
+        </div>
+      `;
+      bodyEl.querySelector('#cu-brew-coffee')?.addEventListener('click', () => {
+        deckLedger.brewCoffeeByPlayer();
+        this.onToast('黄铜喷头萃出绵密油脂，拿铁好了');
+      });
+    } else if (id === 'radio') {
+      const stations = ['FM 94.7 雨夜松林', 'FM 102.3 海岸灯火', 'FM 88.5 深夜黑胶'];
+      titleEl.textContent = '中控电台 · 跨卡频道';
+      bodyEl.innerHTML = `
+        <div class="cu-stat-row">
+          <span>当前频道</span>
+          <strong class="cu-accent">${res.radioStation}</strong>
+        </div>
+        <p class="cu-desc">在房车里调好的电台频道会写入共享账本，下车到营地和林汐聊天时她会记得。</p>
+        <div class="cu-actions">
+          ${stations
+            .map(
+              (s) =>
+                `<button type="button" class="cu-btn ${s === res.radioStation ? 'is-primary' : ''}" data-station="${s}">${s}</button>`
+            )
+            .join('')}
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-station]').forEach((b) => {
+        b.addEventListener('click', () => {
+          deckLedger.setRadioStation(b.dataset.station);
+          this.onToast(`电台已切到 ${b.dataset.station}`);
+        });
+      });
+    } else if (id === 'ledger') {
+      const rvList = deckLedger.getOcsInCard('rv');
+      const campList = deckLedger.getOcsInCard('camp');
+      titleEl.textContent = 'DOKI DECK · 跨卡共享账本';
+      bodyEl.innerHTML = `
+        <div class="cu-stat-row">
+          <span>房车内串门 (${rvList.length})</span>
+          <strong>${rvList.map((o) => o.name).join('、') || '暂无'}</strong>
+        </div>
+        <div class="cu-stat-row">
+          <span>雨夜营地 (${campList.length})</span>
+          <strong>${campList.map((o) => o.name).join('、') || '暂无'}</strong>
+        </div>
+        <div class="cu-stat-row">
+          <span>物资状态</span>
+          <strong>餐盒 ${res.food} · 咖啡 ${res.coffee} · 猫 ${res.catMood}%</strong>
+        </div>
+        <div class="cu-events">
+          ${st.recentEvents.slice(0, 5).map((e) => `<div class="cu-event-item">• ${e.text}</div>`).join('')}
+        </div>
+      `;
+    }
+  }
+
+  pause() {
+    this.active = false;
+    this.videoEl.pause();
+    this.closeCloseup();
+  }
+
+  resume() {
+    this.active = true;
+    this.recomputePanBounds(false);
+    this.renderVisitingOc();
+    this.updateRoomPresenceDots();
+    this.videoEl.play().catch(() => {});
+  }
+}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DOKI DECK · NOMAD-09 房车 ↔ 雨夜营地</title>
+</head>
+<body>
+  <!-- Card 1: NOMAD-09 Warm High-Tech RV (2D Video Loops + Foreground Mask OC Visits) -->
+  <section id="rv-view" class="card-view" aria-label="NOMAD-09 暖光房车">
+    <div id="rv-stage" class="rv-stage"></div>
+  </section>
+
+  <!-- Card 2: Rainy Night Fancy Camp (3D Three.js Lazy-Loaded & Cached) -->
+  <section id="camp-view" class="card-view hidden" aria-label="雨夜营地">
+    <div id="camp-canvas-wrap" class="camp-canvas-wrap"></div>
+    <div id="camp-bubble-layer" class="camp-bubble-layer"></div>
+    <div id="camp-loader" class="camp-loader hidden" role="status" aria-live="polite">
+      <span class="camp-loader-dot"></span>
+      <span id="camp-loader-text">正在搭建营地 0/10…</span>
+    </div>
+  </section>
+
+  <!-- Smooth 0.35s Cross-Card Transition Veil -->
+  <div id="deck-veil" class="deck-veil" aria-hidden="true"></div>
+
+  <!-- Zero Top HUD: All controls neatly docked at the bottom -->
+  <div id="hud-dock" class="hud-dock">
+    <div class="hud-bar">
+      <div class="hud-brand">
+        <span class="hud-tag" id="hud-card-tag">NOMAD-09</span>
+        <span class="hud-sub" id="hud-sub-label">01 驾驶室</span>
+      </div>
+      <div class="hud-actions">
+        <button type="button" class="hud-btn hud-ledger-btn" id="btn-ledger" title="共享物资与串门动态">
+          <span id="hud-res-text">餐盒 4 · 猫 84%</span>
+        </button>
+        <button type="button" class="hud-btn hidden" id="btn-gather">
+          <span data-icon="fire"></span>
+          <span id="gather-label">围炉</span>
+        </button>
+        <button type="button" class="hud-btn" id="btn-audio" title="Lofi 与雨声混音">
+          <span data-icon="music"></span>
+          <span id="audio-btn-label">音景</span>
+        </button>
+        <button type="button" class="hud-btn hud-switch-btn" id="btn-switch-card">
+          <span id="switch-card-icon" data-icon="tipi"></span>
+          <span id="switch-card-label">前往营地</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Card 1 Room Selector Bar -->
+    <div id="rv-room-bar" class="hud-bottom"></div>
+
+    <!-- Card 2 Camera Vantage Bar -->
+    <div id="camp-cam-bar" class="hud-bottom hidden"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Shared Audio Mixer Panel -->
+  <aside id="audio-panel" class="panel-box audio-panel hidden" aria-label="音景混音台">
+    <div class="panel-head">
+      <span>音景混音 · <em id="audio-env-tag">车内低通</em></span>
+      <button type="button" class="icon-close" id="close-audio" aria-label="关闭">×</button>
+    </div>
+    <div class="panel-body">
+      <div class="track-row">
+        <button type="button" class="mini-btn" id="btn-prev-track" aria-label="上一首">◀</button>
+        <button type="button" class="mini-btn is-play" id="btn-play-toggle">播放中</button>
+        <button type="button" class="mini-btn" id="btn-next-track" aria-label="下一首">▶</button>
+        <span class="track-name" id="track-name">Cold &amp; Rainy</span>
+      </div>
+      <div class="meter-row" data-meter="music">
+        <span class="meter-label">LOFI 音乐</span>
+        <div class="meter-segs" id="meter-music"></div>
+      </div>
+      <div class="meter-row" data-meter="rain">
+        <span class="meter-label">松林夜雨</span>
+        <div class="meter-segs" id="meter-rain"></div>
+      </div>
+      <div class="meter-row" data-meter="fire">
+        <span class="meter-label">壁炉篝火</span>
+        <div class="meter-segs" id="meter-fire"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RV Interactive Closeup / Ledger Modal -->
+  <aside id="closeup-modal" class="panel-box closeup-modal hidden" aria-label="互动特写">
+    <div class="panel-head">
+      <span id="closeup-title">互动特写</span>
+      <button type="button" class="icon-close" id="close-closeup" aria-label="关闭">×</button>
+    </div>
+    <div class="panel-body" id="closeup-body"></div>
+  </aside>
+
+  <!-- Unified Cross-Card AI Chat Drawer -->
+  <aside id="chat-drawer" class="panel-box chat-drawer hidden" aria-label="角色对话">
+    <div class="panel-head">
+      <div class="chat-head-info">
+        <strong id="chat-name">阿澈</strong>
+        <span id="chat-role" class="chat-role">在房车小厨房</span>
+      </div>
+      <button type="button" class="icon-close" id="close-chat" aria-label="关闭">×</button>
+    </div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chat-quick" id="chat-quick"></div>
+    <form class="chat-form" id="chat-form">
+      <input type="text" id="chat-input" class="chat-input" placeholder="随便聊两句…" maxlength="160" autocomplete="off" />
+      <button type="submit" class="chat-send">发送</button>
+    </form>
+  </aside>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
