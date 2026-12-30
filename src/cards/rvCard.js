@@ -2,6 +2,31 @@
 import { deckLedger, OC_NAMES } from '../deck/deckLedger.js';
 import { OC_PROFILES } from './dialogueData.js';
 
+// Measured with PIL from each 512x896 sprite (alpha > 16).
+// Bottom is exclusive; waist is the visible waistband of each character.
+export const OC_PORTRAIT_METRICS = {
+  ache:    { top: 24, bottom: 890, waist: 422, left: 109, right: 402, upperLeft: 119, upperRight: 402, center: 260 },
+  linxi:   { top: 24, bottom: 890, waist: 405, left: 98,  right: 413, upperLeft: 126, upperRight: 383, center: 257.5 },
+  zhou:    { top: 24, bottom: 890, waist: 431, left: 100, right: 412, upperLeft: 100, upperRight: 412, center: 267.5 },
+  xiaoman: { top: 24, bottom: 890, waist: 440, left: 63,  right: 448, upperLeft: 106, upperRight: 425, center: 256.5 },
+};
+
+// AVG composition is independent of the smaller perspective slots used in portrait.
+const LANDSCAPE_RV_FRAMING = {
+  rv01_cockpit: { x: 24, bubbleY: 20 },
+  rv02_kitchen: { x: 22, bubbleY: 17 },
+  rv03_desk:    { x: 20, bubbleY: 18 },
+  rv04_bedroom: { x: 80, bubbleY: 18 },
+  rv05_shower:  { x: 76, bubbleY: 18 },
+  rv06_storage: { x: 22, bubbleY: 18 },
+  rv07_airlock: { x: 42, bubbleY: 18 },
+  rv08_lounge:  { x: 77, bubbleY: 18 },
+};
+
+function isLandscapeRv() {
+  return window.innerWidth > window.innerHeight;
+}
+
 export const RV_SCENES = [
   {
     id: 'rv01_cockpit',
@@ -176,12 +201,14 @@ export class RvCardController {
         <img class="rv-fg-mask hidden" id="rv-fg-mask" alt="" draggable="false" />
         <div class="rv-hotspot-layer" id="rv-hotspot-layer"></div>
       </div>
+      <div class="rv-landscape-layer" id="rv-landscape-layer"></div>
     `;
     this.canvasEl = this.stageEl.querySelector('#rv-pan-canvas');
     this.videoEl = this.stageEl.querySelector('#rv-video');
     this.ocLayerEl = this.stageEl.querySelector('#rv-oc-layer');
     this.fgMaskEl = this.stageEl.querySelector('#rv-fg-mask');
     this.hotspotLayerEl = this.stageEl.querySelector('#rv-hotspot-layer');
+    this.landscapeLayerEl = this.stageEl.querySelector('#rv-landscape-layer');
 
     window.addEventListener('resize', () => this.recomputePanBounds(true));
   }
@@ -214,6 +241,12 @@ export class RvCardController {
       this.panX = Math.max(this.panMin, Math.min(this.panMax, this.panX));
     }
     this.applyPanTransform();
+    if (this.renderedLandscape !== undefined && this.renderedLandscape !== isLandscapeRv()) {
+      this.renderVisitingOc();
+      if (!isLandscapeRv()) this.panToVisitingOc();
+    } else {
+      this.layoutLandscapeOc();
+    }
   }
 
   applyPanTransform() {
@@ -223,10 +256,61 @@ export class RvCardController {
     this.canvasEl.style.transform = `translate3d(${this.panX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
   }
 
+  layoutLandscapeOc() {
+    if (!this.landscapeLayerEl) return;
+    const wrap = this.landscapeLayerEl.querySelector('.rv-oc-wrap');
+    const bubble = this.landscapeLayerEl.querySelector('.rv-oc-bubble');
+    if (!wrap || !bubble) return;
+
+    const vw = window.innerWidth;
+    const vh = Math.max(1, window.innerHeight);
+    const m = OC_PORTRAIT_METRICS[wrap.dataset.ocId] || OC_PORTRAIT_METRICS.ache;
+    const frame = LANDSCAPE_RV_FRAMING[this.currentRoomId] || LANDSCAPE_RV_FRAMING.rv02_kitchen;
+    const spriteH = vh * 0.75 * 896 / (m.waist - m.top);
+    const spriteW = spriteH * 512 / 896;
+    const leftExtent = (m.center - m.left) / 512 * spriteW;
+    const rightExtent = (m.right - m.center) / 512 * spriteW;
+    const margin = Math.min(12, vw * 0.015);
+    let center = vw * frame.x / 100;
+    if (leftExtent + rightExtent + margin * 2 <= vw) {
+      center = Math.max(leftExtent + margin, Math.min(vw - rightExtent - margin, center));
+    }
+    const left = center - spriteW * m.center / 512;
+    const top = vh * 0.075 - spriteH * m.top / 896;
+    wrap.style.left = left + 'px';
+    wrap.style.top = top + 'px';
+    wrap.style.height = spriteH + 'px';
+    wrap.style.width = spriteW + 'px';
+
+    const visibleLeft = center - (m.center - m.upperLeft) / 512 * spriteW;
+    const visibleRight = center + (m.upperRight - m.center) / 512 * spriteW;
+    const gap = Math.max(12, vw * 0.014);
+    const rightSpace = vw - visibleRight - gap - margin;
+    const leftSpace = visibleLeft - gap - margin;
+    const preferredRight = frame.x < 50;
+    const placeRight = preferredRight
+      ? (rightSpace >= 180 || rightSpace >= leftSpace)
+      : !(leftSpace >= 180 || leftSpace >= rightSpace);
+    const available = Math.max(100, placeRight ? rightSpace : leftSpace);
+    const bubbleW = Math.min(308, available);
+    bubble.style.width = bubbleW + 'px';
+    bubble.style.left = (placeRight ? visibleRight + gap : visibleLeft - gap - bubbleW) + 'px';
+
+    const hud = document.getElementById('hud-dock');
+    const hudTop = hud ? hud.getBoundingClientRect().top : vh - 84;
+    const bubbleH = bubble.offsetHeight || 90;
+    const maxTop = Math.max(12, hudTop - bubbleH - 12);
+    // On short landscape phones, put the dialogue beside the lower torso.
+    const desiredTop = vh < 500 ? vh * 0.43 : vh * frame.bubbleY / 100;
+    bubble.style.top = Math.min(maxTop, Math.max(12, desiredTop)) + 'px';
+  }
+
   bindPanEvents() {
     const onDown = (e) => {
       if (!this.active) return;
-      if (e.target.closest('.rv-hotspot, .rv-oc-wrap, .rv-oc-bubble')) return;
+      if (e.target.closest('.rv-hotspot, .rv-oc-bubble')) return;
+      // Transparent margins around a portrait sprite must still allow panning.
+      if (e.target.closest('.rv-oc-wrap') && isLandscapeRv()) return;
       this.dragging = true;
       this.dragMoved = false;
       this.velocity = 0;
@@ -381,19 +465,30 @@ export class RvCardController {
     const scene = RV_SCENES.find((s) => s.id === this.currentRoomId);
     const visitors = deckLedger.getOcsInRvRoom(this.currentRoomId);
     this.ocLayerEl.innerHTML = '';
+    this.landscapeLayerEl.querySelectorAll('.rv-oc-wrap, .rv-oc-bubble').forEach((el) => el.remove());
+    const landscape = isLandscapeRv();
+    this.renderedLandscape = landscape;
 
-    if (!scene || !scene.ocSlot || visitors.length === 0) {
+    const slot = scene && (scene.ocSlot || (landscape ? {
+      x: (LANDSCAPE_RV_FRAMING[scene.id] || LANDSCAPE_RV_FRAMING.rv02_kitchen).x,
+      y: 114,
+      heightPct: 106,
+      fgMask: null,
+      tint: 'brightness(0.93) saturate(1.05) sepia(0.14)',
+    } : null));
+
+    if (!scene || !slot || visitors.length === 0) {
       this.fgMaskEl.classList.add('hidden');
       this.fgMaskEl.removeAttribute('src');
       return;
     }
 
-    const slot = scene.ocSlot;
     const visitor = visitors[0];
     const profile = OC_PROFILES[visitor.id];
 
     // Mount foreground occlusion mask ONLY when an OC is behind the furniture
-    if (slot.fgMask) {
+    // Landscape uses a foreground AVG portrait extending behind the bottom HUD.
+    if (slot.fgMask && !landscape) {
       if (this.fgMaskEl.getAttribute('src') !== slot.fgMask) {
         this.fgMaskEl.src = slot.fgMask;
       }
@@ -428,7 +523,13 @@ export class RvCardController {
     `;
 
     wrap.appendChild(img);
-    wrap.appendChild(bubble);
+    if (landscape) {
+      wrap.classList.add('is-landscape');
+      bubble.className = 'rv-oc-bubble is-landscape';
+      this.landscapeLayerEl.appendChild(bubble);
+    } else {
+      wrap.appendChild(bubble);
+    }
 
     const openChat = (e) => {
       e.stopPropagation();
@@ -438,7 +539,12 @@ export class RvCardController {
     wrap.addEventListener('click', openChat);
     bubble.addEventListener('click', openChat);
 
-    this.ocLayerEl.appendChild(wrap);
+    if (landscape) {
+      this.landscapeLayerEl.appendChild(wrap);
+      this.layoutLandscapeOc();
+    } else {
+      this.ocLayerEl.appendChild(wrap);
+    }
   }
 
   runAction(action) {

@@ -1260,3 +1260,52 @@ body {
     max-height: min(380px, calc(100dvh - var(--hud-offset) - 24px - env(safe-area-inset-top, 0px)));
   }
 }
+
+/* Landscape RV: AVG / Galgame waist-up portraits, measured against the viewport. */
+.rv-landscape-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.rv-landscape-layer .rv-oc-wrap.is-landscape {
+  transform: none;
+  z-index: 2;
+  justify-content: center;
+}
+
+.rv-landscape-layer .is-landscape .rv-oc-sprite {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: fill;
+}
+
+.rv-landscape-layer .rv-oc-bubble.is-landscape {
+  bottom: auto;
+  transform: none;
+  min-width: 0;
+  max-width: none;
+  z-index: 6;
+  font-size: 13px;
+  padding: 8px 11px;
+}
+
+.rv-landscape-layer .rv-oc-bubble.is-landscape .rv-oc-bubble-text {
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+@media (orientation: portrait) {
+  .rv-landscape-layer {
+    display: none;
+  }
+  .rv-oc-bubble.is-high-slot {
+    bottom: auto;
+    top: 54%;
+  }
+}
