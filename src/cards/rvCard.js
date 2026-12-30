@@ -168,6 +168,8 @@ export class RvCardController {
 
     this.active = true;
     this.currentRoomId = deckLedger.getState().activeRvRoom || 'rv01_cockpit';
+    this.activeVisitor = null;
+    this._fgMaskHideTimer = null;
 
     // Horizontal pan + inertial momentum state (for portrait mobile & narrow screens)
     this.panX = 0;
@@ -185,7 +187,7 @@ export class RvCardController {
     this.selectRoom(this.currentRoomId, { silent: true });
 
     this.unsubLedger = deckLedger.subscribe(() => {
-      this.renderVisitingOc();
+      this.renderVisitingOc({ fromLedger: true });
       this.updateRoomPresenceDots();
       if (!this.modalEl.classList.contains('hidden') && this.openCloseupId) {
         this.renderCloseupContent(this.openCloseupId);
@@ -258,8 +260,8 @@ export class RvCardController {
 
   layoutLandscapeOc() {
     if (!this.landscapeLayerEl) return;
-    const wrap = this.landscapeLayerEl.querySelector('.rv-oc-wrap');
-    const bubble = this.landscapeLayerEl.querySelector('.rv-oc-bubble');
+    const wrap = this.landscapeLayerEl.querySelector('.rv-oc-wrap:not(.is-leaving)');
+    const bubble = this.landscapeLayerEl.querySelector('.rv-oc-bubble:not(.is-leaving)');
     if (!wrap || !bubble) return;
 
     const vw = window.innerWidth;
@@ -420,7 +422,7 @@ export class RvCardController {
 
     this.recomputePanBounds(true);
     this.renderHotspots(scene);
-    this.renderVisitingOc();
+    this.renderVisitingOc({ roomChanged: true });
     this.updateRoomPresenceDots();
 
     // If a visiting OC is in this room on mobile, softly pan toward them
@@ -461,12 +463,31 @@ export class RvCardController {
     });
   }
 
-  renderVisitingOc() {
+  _fadeOutVisitorNodes(state, immediate = false) {
+    if (!state) return;
+    const { wrap, bubble } = state;
+    if (immediate) {
+      wrap?.remove();
+      if (bubble && bubble.parentElement !== wrap) bubble.remove();
+      return;
+    }
+    wrap?.classList.remove('is-entering');
+    wrap?.classList.add('is-leaving');
+    if (bubble) {
+      bubble.classList.remove('is-entering');
+      bubble.classList.add('is-leaving');
+    }
+    window.setTimeout(() => {
+      wrap?.remove();
+      if (bubble && bubble.parentElement !== wrap) bubble.remove();
+    }, 760);
+  }
+
+  renderVisitingOc({ roomChanged = false, fromLedger = false } = {}) {
     const scene = RV_SCENES.find((s) => s.id === this.currentRoomId);
     const visitors = deckLedger.getOcsInRvRoom(this.currentRoomId);
-    this.ocLayerEl.innerHTML = '';
-    this.landscapeLayerEl.querySelectorAll('.rv-oc-wrap, .rv-oc-bubble').forEach((el) => el.remove());
     const landscape = isLandscapeRv();
+    const orientationChanged = this.renderedLandscape !== undefined && this.renderedLandscape !== landscape;
     this.renderedLandscape = landscape;
 
     const slot = scene && (scene.ocSlot || (landscape ? {
@@ -477,17 +498,74 @@ export class RvCardController {
       tint: 'brightness(0.93) saturate(1.05) sepia(0.14)',
     } : null));
 
-    if (!scene || !slot || visitors.length === 0) {
-      this.fgMaskEl.classList.add('hidden');
-      this.fgMaskEl.removeAttribute('src');
+    const nextVisitor = (scene && slot && visitors.length > 0) ? visitors[0] : null;
+    const prev = this.activeVisitor;
+
+    // Fast path: same room, same visitor, same orientation -> update bubble in place without restarting animation
+    if (
+      !roomChanged &&
+      !orientationChanged &&
+      prev &&
+      nextVisitor &&
+      prev.roomId === this.currentRoomId &&
+      prev.ocId === nextVisitor.id &&
+      prev.wrap?.isConnected
+    ) {
+      const actEl = prev.bubble?.querySelector('.rv-oc-bubble-act');
+      const txtEl = prev.bubble?.querySelector('.rv-oc-bubble-text');
+      if (actEl && actEl.textContent !== nextVisitor.activity) actEl.textContent = nextVisitor.activity;
+      if (txtEl && txtEl.textContent !== nextVisitor.bubble) txtEl.textContent = nextVisitor.bubble;
+      if (landscape) this.layoutLandscapeOc();
       return;
     }
 
-    const visitor = visitors[0];
-    const profile = OC_PROFILES[visitor.id];
+    // Clear or smoothly fade out previous visitor
+    if (roomChanged || orientationChanged) {
+      this.ocLayerEl.innerHTML = '';
+      this.landscapeLayerEl.querySelectorAll('.rv-oc-wrap, .rv-oc-bubble').forEach((el) => el.remove());
+      this.activeVisitor = null;
+    } else if (prev) {
+      this._fadeOutVisitorNodes(prev, false);
+      this.activeVisitor = null;
 
-    // Mount foreground occlusion mask ONLY when an OC is behind the furniture
-    // Landscape uses a foreground AVG portrait extending behind the bottom HUD.
+      // Gentle status toast when a visitor leaves the current room during a ledger shift
+      if (fromLedger && this.stageEl && !this.stageEl.closest('.hidden') && deckLedger.getState().activeCard === 'rv') {
+        const dest = deckLedger.getState().npcLocations?.[prev.ocId];
+        const prevName = OC_NAMES[prev.ocId] || prev.ocId;
+        if (dest && dest.card === 'camp') {
+          this.onToast(`${prevName}出门去营地了`);
+        } else if (dest && dest.card === 'rv' && dest.roomOrZone !== this.currentRoomId) {
+          const destScene = RV_SCENES.find((s) => s.id === dest.roomOrZone);
+          this.onToast(`${prevName}去了${destScene ? destScene.short : '别的舱室'}`);
+        }
+      }
+    }
+
+    if (this._fgMaskHideTimer) {
+      window.clearTimeout(this._fgMaskHideTimer);
+      this._fgMaskHideTimer = null;
+    }
+
+    if (!nextVisitor) {
+      if (roomChanged || orientationChanged || !prev) {
+        this.fgMaskEl.classList.add('hidden');
+        this.fgMaskEl.removeAttribute('src');
+      } else {
+        this._fgMaskHideTimer = window.setTimeout(() => {
+          if (!this.activeVisitor) {
+            this.fgMaskEl.classList.add('hidden');
+            this.fgMaskEl.removeAttribute('src');
+          }
+        }, 760);
+      }
+      return;
+    }
+
+    const visitor = nextVisitor;
+    const profile = OC_PROFILES[visitor.id];
+    const prefersReduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const useAnimated = !prefersReduced && Boolean(profile.idleAnim);
+
     if (slot.fgMask && !landscape) {
       if (this.fgMaskEl.getAttribute('src') !== slot.fgMask) {
         this.fgMaskEl.src = slot.fgMask;
@@ -505,10 +583,16 @@ export class RvCardController {
     wrap.style.height = `${slot.heightPct}%`;
 
     const img = document.createElement('img');
-    img.className = 'rv-oc-sprite';
-    img.src = profile.sprite;
+    img.className = useAnimated ? 'rv-oc-sprite is-animated' : 'rv-oc-sprite';
+    img.src = useAnimated ? profile.idleAnim : profile.sprite;
     img.alt = profile.name;
     img.draggable = false;
+    img.onerror = () => {
+      if (img.dataset.fallbackApplied) return;
+      img.dataset.fallbackApplied = '1';
+      img.classList.remove('is-animated');
+      img.src = profile.sprite;
+    };
     img.style.filter = `${slot.tint} drop-shadow(0 10px 18px rgba(10, 6, 3, 0.55))`;
 
     const bubble = document.createElement('div');
@@ -526,9 +610,14 @@ export class RvCardController {
     if (landscape) {
       wrap.classList.add('is-landscape');
       bubble.className = 'rv-oc-bubble is-landscape';
-      this.landscapeLayerEl.appendChild(bubble);
     } else {
       wrap.appendChild(bubble);
+    }
+
+    const shouldFadeIn = !orientationChanged;
+    if (shouldFadeIn) {
+      wrap.classList.add('is-entering');
+      bubble.classList.add('is-entering');
     }
 
     const openChat = (e) => {
@@ -541,9 +630,30 @@ export class RvCardController {
 
     if (landscape) {
       this.landscapeLayerEl.appendChild(wrap);
+      this.landscapeLayerEl.appendChild(bubble);
       this.layoutLandscapeOc();
     } else {
       this.ocLayerEl.appendChild(wrap);
+    }
+
+    this.activeVisitor = {
+      roomId: this.currentRoomId,
+      ocId: visitor.id,
+      wrap,
+      bubble,
+    };
+
+    if (shouldFadeIn) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          wrap.classList.remove('is-entering');
+          bubble.classList.remove('is-entering');
+        });
+      });
+    }
+
+    if (fromLedger && (!prev || prev.ocId !== visitor.id) && deckLedger.getState().activeCard === 'rv') {
+      this.onToast(`${profile.name}来到${scene.short}`);
     }
   }
 

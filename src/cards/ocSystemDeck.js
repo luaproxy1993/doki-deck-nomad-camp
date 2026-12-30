@@ -21,6 +21,12 @@ const INITIAL_WP = {
   xiaoman: 'tipi_front',
 };
 
+const SHEET_COLS = 5;
+const SHEET_ROWS = 4;
+const SHEET_FRAMES = SHEET_COLS * SHEET_ROWS;
+const SHEET_FPS = 5;
+const OC_FADE_SPEED = 1.25; // ~0.8s full fade-in / fade-out
+
 export class OcSystem {
   constructor(scene, camera, bubbleLayer, catWorldPos, onSelectOc) {
     this.scene = scene;
@@ -59,10 +65,13 @@ export class OcSystem {
       const w = h * (512 / 768);
       const geo = new THREE.PlaneGeometry(w, h);
       geo.translate(0, h * 0.5, 0); // Pivot exactly at feet!
-      const tex = this.loader.load(profile.sprite, (loadedTex) => {
+      const useSheet = Boolean(profile.sheet);
+      const tex = this.loader.load(useSheet ? profile.sheet : profile.sprite, (loadedTex) => {
         const img = loadedTex.image;
         if (img && img.width && img.height) {
-          const aspect = img.width / img.height;
+          const cellW = useSheet ? img.width / SHEET_COLS : img.width;
+          const cellH = useSheet ? img.height / SHEET_ROWS : img.height;
+          const aspect = cellW / cellH;
           const baseAspect = 512 / 768;
           const sx = aspect / baseAspect;
           body.scale.x = sx;
@@ -72,8 +81,13 @@ export class OcSystem {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = !useSheet;
+      tex.minFilter = useSheet ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
+      if (useSheet) {
+        tex.repeat.set(1 / SHEET_COLS, 1 / SHEET_ROWS);
+        tex.offset.set(0, (SHEET_ROWS - 1) / SHEET_ROWS);
+      }
 
       // Solid HD-2D billboard material (no ghostly wash, no green/magenta fringe)
       const mat = new THREE.MeshLambertMaterial({
@@ -154,8 +168,17 @@ export class OcSystem {
         root,
         animPivot,
         body,
+        mat,
+        shadowMesh,
+        contactDisc,
         tex,
         ring,
+        useSheet,
+        animTime: idx * 0.95,
+        frameIdx: 0,
+        currentOpacity: 1,
+        targetOpacity: 1,
+        pendingTeleportWp: null,
         height: h,
         wpId: wp.id,
         targetWp: null,
@@ -218,14 +241,62 @@ export class OcSystem {
     this.cat = { root: catRoot, mesh: catMesh, height: h };
   }
 
-  applyFacing(oc) {
-    if (oc.facing >= 0) {
+  applySpriteUV(oc) {
+    if (oc.useSheet) {
+      const col = oc.frameIdx % SHEET_COLS;
+      const row = Math.floor(oc.frameIdx / SHEET_COLS);
+      oc.tex.repeat.y = 1 / SHEET_ROWS;
+      oc.tex.offset.y = (SHEET_ROWS - 1 - row) / SHEET_ROWS;
+      if (oc.facing >= 0) {
+        oc.tex.repeat.x = 1 / SHEET_COLS;
+        oc.tex.offset.x = col / SHEET_COLS;
+      } else {
+        oc.tex.repeat.x = -1 / SHEET_COLS;
+        oc.tex.offset.x = (col + 1) / SHEET_COLS;
+      }
+    } else if (oc.facing >= 0) {
       oc.tex.repeat.x = 1;
       oc.tex.offset.x = 0;
     } else {
       oc.tex.repeat.x = -1;
       oc.tex.offset.x = 1;
     }
+  }
+
+  applyFacing(oc) {
+    this.applySpriteUV(oc);
+  }
+
+  applyOcOpacity(oc) {
+    const op = Math.max(0, Math.min(1, oc.currentOpacity));
+    if (op <= 0.004) {
+      oc.root.visible = false;
+      oc.shadowMesh.visible = false;
+      oc.contactDisc.material.opacity = 0;
+      return;
+    }
+    oc.root.visible = true;
+    if (op >= 0.996) {
+      if (oc.mat.transparent) {
+        oc.mat.transparent = false;
+        oc.mat.depthWrite = true;
+        oc.mat.alphaTest = 0.5;
+        oc.mat.needsUpdate = true;
+      }
+      oc.mat.opacity = 1;
+      oc.shadowMesh.visible = true;
+    } else {
+      if (!oc.mat.transparent) {
+        oc.mat.transparent = true;
+        oc.mat.depthWrite = false;
+        oc.mat.alphaTest = 0.02;
+        oc.mat.needsUpdate = true;
+      }
+      oc.mat.opacity = op;
+      oc.shadowMesh.visible = op > 0.35;
+    }
+    oc.contactDisc.material.opacity = 0.42 * op;
+    oc.ring.material.opacity = 0.9 * op;
   }
 
   setFocused(ocId) {
@@ -247,26 +318,57 @@ export class OcSystem {
     return oc.state === 'walk' ? '走动中' : wp ? wp.label : '营地';
   }
 
-  syncConservedOcs(npcLocations) {
+  syncConservedOcs(npcLocations, { immediate = false } = {}) {
     this.ocs.forEach((oc) => {
       const loc = npcLocations && npcLocations[oc.id];
       const isHere = !loc || loc.card === 'camp';
       const changed = oc.presentInCamp !== isHere;
+      const targetWp = loc && loc.roomOrZone ? WAYPOINTS.find((w) => w.id === loc.roomOrZone) : null;
       oc.presentInCamp = isHere;
-      oc.root.visible = isHere;
+
+      if (immediate) {
+        oc.pendingTeleportWp = null;
+        if (isHere && targetWp) {
+          oc.root.position.set(targetWp.x, getCampGroundY(targetWp.x, targetWp.z), targetWp.z);
+          oc.wpId = targetWp.id;
+          oc.targetWp = null;
+          oc.path = [];
+          oc.state = 'idle';
+        }
+        oc.currentOpacity = isHere ? 1 : 0;
+        oc.targetOpacity = isHere ? 1 : 0;
+        if (!isHere) {
+          this.removeBubble(oc.id);
+          oc.ring.visible = false;
+        }
+        this.applyOcOpacity(oc);
+        return;
+      }
+
       if (!isHere) {
+        oc.pendingTeleportWp = null;
+        oc.targetOpacity = 0;
         this.removeBubble(oc.id);
         oc.ring.visible = false;
-      } else if (changed && loc && loc.roomOrZone) {
-        const wp = WAYPOINTS.find((w) => w.id === loc.roomOrZone);
-        if (wp) {
-          oc.root.position.set(wp.x, getCampGroundY(wp.x, wp.z), wp.z);
-          oc.wpId = wp.id;
+      } else if (changed) {
+        oc.pendingTeleportWp = null;
+        if (targetWp) {
+          oc.root.position.set(targetWp.x, getCampGroundY(targetWp.x, targetWp.z), targetWp.z);
+          oc.wpId = targetWp.id;
           oc.targetWp = null;
           oc.path = [];
           oc.state = 'idle';
           oc.idleTimer = 4 + Math.random() * 4;
         }
+        if (oc.currentOpacity <= 0.01) oc.currentOpacity = 0;
+        oc.targetOpacity = 1;
+        this.applyOcOpacity(oc);
+      } else if (targetWp && targetWp.id !== oc.wpId && oc.state !== 'walk') {
+        this.removeBubble(oc.id);
+        oc.pendingTeleportWp = targetWp;
+        oc.targetOpacity = 0;
+      } else {
+        oc.targetOpacity = 1;
       }
     });
     this.banterQueue = this.banterQueue.filter((item) => {
@@ -467,8 +569,41 @@ export class OcSystem {
     const camPos = this.camera.position;
     const camRight = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
 
+    const prefersReduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
     // Update 4 OCs
     for (const oc of this.ocs) {
+      if (oc.pendingTeleportWp) {
+        oc.currentOpacity = Math.max(0, oc.currentOpacity - dt * OC_FADE_SPEED * 1.4);
+        if (oc.currentOpacity <= 0.008) {
+          const wp = oc.pendingTeleportWp;
+          oc.root.position.set(wp.x, getCampGroundY(wp.x, wp.z), wp.z);
+          oc.wpId = wp.id;
+          oc.targetWp = null;
+          oc.path = [];
+          oc.state = 'idle';
+          oc.idleTimer = 4 + Math.random() * 4;
+          oc.pendingTeleportWp = null;
+          oc.targetOpacity = oc.presentInCamp ? 1 : 0;
+        }
+        this.applyOcOpacity(oc);
+      } else if (Math.abs(oc.currentOpacity - oc.targetOpacity) > 0.002) {
+        const dir = oc.targetOpacity > oc.currentOpacity ? 1 : -1;
+        oc.currentOpacity = Math.max(0, Math.min(1, oc.currentOpacity + dir * dt * OC_FADE_SPEED));
+        this.applyOcOpacity(oc);
+      }
+
+      if (!oc.root.visible) continue;
+
+      if (oc.useSheet && !prefersReduced) {
+        oc.animTime = (oc.animTime + dt) % (SHEET_FRAMES / SHEET_FPS);
+        const nextFrame = Math.floor(oc.animTime * SHEET_FPS) % SHEET_FRAMES;
+        if (nextFrame !== oc.frameIdx) {
+          oc.frameIdx = nextFrame;
+          this.applySpriteUV(oc);
+        }
+      }
+
       // Y-axis yaw-only billboard facing active camera
       const dx = camPos.x - oc.root.position.x;
       const dz = camPos.z - oc.root.position.z;

@@ -92,7 +92,7 @@ export class CampCardController {
       this.camp.catWorldPos,
       (ocId) => this.onSelectOc(ocId)
     );
-    this.ocSystem.syncConservedOcs(deckLedger.getState().npcLocations);
+    this.ocSystem.syncConservedOcs(deckLedger.getState().npcLocations, { immediate: true });
 
     this.unsubLedger = deckLedger.subscribe((state) => {
       if (this.ocSystem) {

@@ -1309,3 +1309,64 @@ body {
     top: 54%;
   }
 }
+
+
+/* ==================== OC Fade-In / Fade-Out Transitions ==================== */
+.rv-oc-wrap {
+  opacity: 1;
+  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rv-oc-wrap.is-entering {
+  opacity: 0;
+  transform: translate(-50%, -100%) translateY(6px);
+}
+
+.rv-oc-wrap.is-leaving {
+  opacity: 0;
+  transform: translate(-50%, -100%) translateY(5px) scale(0.992);
+  pointer-events: none;
+}
+
+.rv-landscape-layer .rv-oc-wrap.is-landscape.is-entering {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.rv-landscape-layer .rv-oc-wrap.is-landscape.is-leaving {
+  opacity: 0;
+  transform: translateY(6px) scale(0.992);
+  pointer-events: none;
+}
+
+.rv-oc-sprite.is-animated {
+  animation: none !important;
+}
+
+.rv-oc-bubble {
+  opacity: 1;
+  transition: opacity 0.56s ease-out 0.14s, transform 0.56s ease-out 0.14s;
+}
+
+.rv-oc-bubble.is-entering {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px);
+}
+
+.rv-oc-bubble.is-leaving {
+  opacity: 0;
+  transition: opacity 0.45s ease-in, transform 0.45s ease-in;
+  pointer-events: none;
+}
+
+.rv-landscape-layer .rv-oc-bubble.is-landscape.is-entering {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.rv-landscape-layer .rv-oc-bubble.is-landscape.is-leaving {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.45s ease-in, transform 0.45s ease-in;
+  pointer-events: none;
+}
