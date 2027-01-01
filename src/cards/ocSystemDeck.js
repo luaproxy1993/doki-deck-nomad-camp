@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OC_PROFILES, GROUP_BANTERS, SOLO_MUTTERS } from './dialogueData.js';
 import { getCampGroundY } from './campScene.js';
+import { viewportSize } from '../deck/viewport.js';
 
 export const WAYPOINTS = [
   { id: 'fire_left', label: '火炉左', x: -1.65, z: 1.55, zone: 'fire' },
@@ -758,8 +759,7 @@ export class OcSystem {
     }
 
     // Project active speech bubbles onto screen above each OC's head
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const { w: vw, h: vh } = viewportSize();
     for (const [id, entry] of this.bubbles.entries()) {
       entry.timer -= dt;
       if (entry.timer <= 0) {

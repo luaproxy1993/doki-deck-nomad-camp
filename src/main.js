@@ -4,6 +4,7 @@ import { ICONS, mountIcons } from './icons.js';
 import { deckLedger, OC_NAMES, RV_ROOM_NAMES } from './deck/deckLedger.js';
 import { DeckMapController } from './deck/deckMap.js';
 import { sharedAudio } from './deck/sharedAudio.js';
+import { isForceLandscape } from './deck/viewport.js';
 import { RvCardController } from './cards/rvCard.js';
 import { CampCardController } from './cards/campCard.js';
 import { OC_PROFILES, generateOcReply } from './cards/dialogueData.js';
@@ -61,7 +62,8 @@ function showToast(msg) {
 }
 
 function updateHudOffset() {
-  const h = hudDock ? Math.ceil(hudDock.getBoundingClientRect().height) : 96;
+  // offsetHeight is unaffected by the manual 90deg rotation (getBoundingClientRect would swap axes).
+  const h = hudDock ? Math.ceil(hudDock.offsetHeight) : 96;
   document.documentElement.style.setProperty('--hud-offset', `${h}px`);
 }
 window.addEventListener('resize', updateHudOffset);
@@ -461,3 +463,59 @@ window.__DECK_APP__ = {
   getRvPresentOcs: () => deckLedger.getOcsInCard('rv').map((o) => o.id),
   getAudioState: () => sharedAudio.getDebugState(),
 };
+
+// ==================== Manual landscape / portrait toggle (rotate button) ====================
+const btnRotate = document.getElementById('btn-rotate');
+const rotateLabel = document.getElementById('rotate-btn-label');
+
+function syncForceLandscape() {
+  const root = document.documentElement;
+  const w = window.innerWidth || root.clientWidth;
+  const h = window.innerHeight || root.clientHeight;
+  if (isForceLandscape() && w >= h) document.body.classList.remove('force-landscape');
+  const on = isForceLandscape();
+  if (on) {
+    root.style.setProperty('--vp-w', h + 'px');
+    root.style.setProperty('--vp-h', w + 'px');
+  }
+  if (btnRotate) {
+    btnRotate.classList.toggle('is-active', on);
+    btnRotate.setAttribute('aria-pressed', String(on));
+  }
+  if (rotateLabel) rotateLabel.textContent = on ? '竖屏' : '横屏';
+  window.dispatchEvent(new Event('resize'));
+  updateHudOffset();
+}
+
+function setForceLandscape(on) {
+  if (on && window.innerWidth >= window.innerHeight) return false;
+  if (isForceLandscape() === !!on) return false;
+  document.body.classList.toggle('force-landscape', !!on);
+  syncForceLandscape();
+  return true;
+}
+
+if (btnRotate) {
+  btnRotate.addEventListener('click', () => {
+    if (!isForceLandscape() && window.innerWidth >= window.innerHeight) {
+      showToast('当前已是横屏宽视角');
+      return;
+    }
+    setForceLandscape(!isForceLandscape());
+  });
+}
+window.addEventListener('resize', () => {
+  if (isForceLandscape() && window.innerWidth >= window.innerHeight) syncForceLandscape();
+});
+window.addEventListener('orientationchange', () => setTimeout(syncForceLandscape, 120));
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (isForceLandscape() && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+    setForceLandscape(false);
+    if (typeof t.focus === 'function') t.focus();
+  }
+});
+if (window.__DECK_APP__) {
+  window.__DECK_APP__.setForceLandscape = setForceLandscape;
+  window.__DECK_APP__.isForceLandscape = isForceLandscape;
+}

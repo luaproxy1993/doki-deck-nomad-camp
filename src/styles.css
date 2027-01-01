@@ -1301,9 +1301,6 @@ body {
 }
 
 @media (orientation: portrait) {
-  .rv-landscape-layer {
-    display: none;
-  }
   .rv-oc-bubble.is-high-slot {
     bottom: auto;
     top: 54%;
@@ -1369,4 +1366,61 @@ body {
   transform: translateY(4px);
   transition: opacity 0.45s ease-in, transform 0.45s ease-in;
   pointer-events: none;
+}
+
+/* ==================== Manual landscape rotation (portrait phones) ==================== */
+body.force-landscape {
+  position: fixed;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  width: 100vh;
+  height: 100vw;
+  width: var(--vp-w, 100vh);
+  height: var(--vp-h, 100vw);
+  -webkit-transform: translate(-50%, -50%) rotate(90deg);
+  transform: translate(-50%, -50%) rotate(90deg);
+  -webkit-transform-origin: center center;
+  transform-origin: center center;
+}
+
+body.force-landscape .map-panel {
+  max-height: calc(100vw - var(--hud-offset) - 26px);
+}
+
+body.force-landscape .chat-drawer {
+  max-height: min(380px, calc(100vw - var(--hud-offset) - 24px));
+}
+
+.rotate-ico {
+  display: block;
+  flex: none;
+}
+
+/* Portrait Galgame framing: bubble below the waist */
+.rv-landscape-layer .rv-oc-bubble.is-portrait-gal {
+  font-size: 12px;
+}
+
+/* Portrait Galgame framing: bubble below the waist */
+.rv-landscape-layer .rv-oc-bubble.is-portrait-gal {
+  font-size: 12px;
+}
+
+/* Keep the bottom HUD on one line with the extra rotate button on narrow portrait phones */
+@media (max-width: 480px) {
+  .hud-actions {
+    gap: 3px;
+  }
+  .hud-actions .hud-btn {
+    padding: 0 5px;
+  }
+  .hud-brand {
+    flex-shrink: 0;
+  }
+  .hud-sub {
+    overflow: visible;
+    text-overflow: clip;
+  }
 }

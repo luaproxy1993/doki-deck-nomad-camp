@@ -1,6 +1,7 @@
 // Card 1: NOMAD-09 Warm High-Tech RV (2D Video Loops + Foreground Mask OC Visits)
 import { deckLedger, OC_NAMES } from '../deck/deckLedger.js';
 import { OC_PROFILES } from './dialogueData.js';
+import { viewportSize, pointerPoint } from '../deck/viewport.js';
 
 // Measured with PIL from each 512x896 sprite (alpha > 16).
 // Bottom is exclusive; waist is the visible waistband of each character.
@@ -24,7 +25,8 @@ const LANDSCAPE_RV_FRAMING = {
 };
 
 function isLandscapeRv() {
-  return window.innerWidth > window.innerHeight;
+  const { w, h } = viewportSize();
+  return w > h;
 }
 
 export const RV_SCENES = [
@@ -216,8 +218,8 @@ export class RvCardController {
   }
 
   recomputePanBounds(center = false) {
-    const vw = window.innerWidth;
-    const vh = Math.max(1, window.innerHeight);
+    const { w: vw, h: vhRaw } = viewportSize();
+    const vh = Math.max(1, vhRaw);
     const aspect = vw / vh;
     const videoAspect = 16 / 9;
 
@@ -252,7 +254,7 @@ export class RvCardController {
   }
 
   applyPanTransform() {
-    const vh = window.innerHeight;
+    const vh = viewportSize().h;
     const ch = parseFloat(this.canvasEl.style.height) || vh;
     const offsetY = Math.min(0, (vh - ch) * 0.5);
     this.canvasEl.style.transform = `translate3d(${this.panX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
@@ -264,25 +266,46 @@ export class RvCardController {
     const bubble = this.landscapeLayerEl.querySelector('.rv-oc-bubble:not(.is-leaving)');
     if (!wrap || !bubble) return;
 
-    const vw = window.innerWidth;
-    const vh = Math.max(1, window.innerHeight);
+    const { w: vw, h: vhRaw } = viewportSize();
+    const vh = Math.max(1, vhRaw);
+    const landscape = vw > vh;
     const m = OC_PORTRAIT_METRICS[wrap.dataset.ocId] || OC_PORTRAIT_METRICS.ache;
     const frame = LANDSCAPE_RV_FRAMING[this.currentRoomId] || LANDSCAPE_RV_FRAMING.rv02_kitchen;
-    const spriteH = vh * 0.75 * 896 / (m.waist - m.top);
+    // Landscape: waist-up AVG framing, head->waist = 75% of height, head at 7.5%.
+    // Portrait: Galgame framing, head->waist = 70% of height, head at 6.5%.
+    const span = landscape ? 0.75 : 0.70;
+    const headTop = landscape ? 0.075 : 0.065;
+    const spriteH = vh * span * 896 / (m.waist - m.top);
     const spriteW = spriteH * 512 / 896;
     const leftExtent = (m.center - m.left) / 512 * spriteW;
     const rightExtent = (m.right - m.center) / 512 * spriteW;
     const margin = Math.min(12, vw * 0.015);
-    let center = vw * frame.x / 100;
-    if (leftExtent + rightExtent + margin * 2 <= vw) {
+    let center = landscape ? vw * frame.x / 100 : vw * 0.5;
+    if (landscape && leftExtent + rightExtent + margin * 2 <= vw) {
       center = Math.max(leftExtent + margin, Math.min(vw - rightExtent - margin, center));
     }
     const left = center - spriteW * m.center / 512;
-    const top = vh * 0.075 - spriteH * m.top / 896;
+    const top = vh * headTop - spriteH * m.top / 896;
     wrap.style.left = left + 'px';
     wrap.style.top = top + 'px';
     wrap.style.height = spriteH + 'px';
     wrap.style.width = spriteW + 'px';
+
+    const hud = document.getElementById('hud-dock');
+    const hudH = hud ? hud.offsetHeight : 84;
+    const hudTop = vh - hudH;
+    const bubbleH = bubble.offsetHeight || 90;
+
+    if (!landscape) {
+      // Portrait: bubble sits below the waist / above the bottom dock, never over the face.
+      const bubbleW = Math.min(260, vw - 24);
+      bubble.style.width = bubbleW + 'px';
+      bubble.style.left = ((vw - bubbleW) / 2) + 'px';
+      const waistY = vh * (headTop + span);
+      const maxTop = Math.max(12, hudTop - bubbleH - 8);
+      bubble.style.top = Math.min(maxTop, Math.max(12, waistY + 10)) + 'px';
+      return;
+    }
 
     const visibleLeft = center - (m.center - m.upperLeft) / 512 * spriteW;
     const visibleRight = center + (m.upperRight - m.center) / 512 * spriteW;
@@ -298,9 +321,6 @@ export class RvCardController {
     bubble.style.width = bubbleW + 'px';
     bubble.style.left = (placeRight ? visibleRight + gap : visibleLeft - gap - bubbleW) + 'px';
 
-    const hud = document.getElementById('hud-dock');
-    const hudTop = hud ? hud.getBoundingClientRect().top : vh - 84;
-    const bubbleH = bubble.offsetHeight || 90;
     const maxTop = Math.max(12, hudTop - bubbleH - 12);
     // On short landscape phones, put the dialogue beside the lower torso.
     const desiredTop = vh < 500 ? vh * 0.43 : vh * frame.bubbleY / 100;
@@ -312,11 +332,11 @@ export class RvCardController {
       if (!this.active) return;
       if (e.target.closest('.rv-hotspot, .rv-oc-bubble')) return;
       // Transparent margins around a portrait sprite must still allow panning.
-      if (e.target.closest('.rv-oc-wrap') && isLandscapeRv()) return;
+      if (e.target.closest('.rv-oc-wrap')) return;
       this.dragging = true;
       this.dragMoved = false;
       this.velocity = 0;
-      this.lastClientX = e.clientX;
+      this.lastClientX = pointerPoint(e).x;
       if (this.momentumRaf) {
         cancelAnimationFrame(this.momentumRaf);
         this.momentumRaf = null;
@@ -325,8 +345,9 @@ export class RvCardController {
 
     const onMove = (e) => {
       if (!this.dragging || !this.active) return;
-      const dx = e.clientX - this.lastClientX;
-      this.lastClientX = e.clientX;
+      const px = pointerPoint(e).x;
+      const dx = px - this.lastClientX;
+      this.lastClientX = px;
       if (Math.abs(dx) > 2) this.dragMoved = true;
       // Strictly clamped inside current room — never switches room on swipe!
       const next = Math.max(this.panMin, Math.min(this.panMax, this.panX + dx));
@@ -428,8 +449,8 @@ export class RvCardController {
     // If a visiting OC is in this room on mobile, softly pan toward them
     const visitors = deckLedger.getOcsInRvRoom(scene.id);
     if (visitors.length > 0 && scene.ocSlot && this.panMin < 0) {
-      const cw = parseFloat(this.canvasEl.style.width) || window.innerWidth;
-      const targetX = -(scene.ocSlot.x / 100) * cw + window.innerWidth * 0.5;
+      const cw = parseFloat(this.canvasEl.style.width) || viewportSize().w;
+      const targetX = -(scene.ocSlot.x / 100) * cw + viewportSize().w * 0.5;
       this.panX = Math.max(this.panMin, Math.min(this.panMax, targetX));
       this.applyPanTransform();
     }
@@ -490,13 +511,13 @@ export class RvCardController {
     const orientationChanged = this.renderedLandscape !== undefined && this.renderedLandscape !== landscape;
     this.renderedLandscape = landscape;
 
-    const slot = scene && (scene.ocSlot || (landscape ? {
+    const slot = scene && (scene.ocSlot || {
       x: (LANDSCAPE_RV_FRAMING[scene.id] || LANDSCAPE_RV_FRAMING.rv02_kitchen).x,
       y: 114,
       heightPct: 106,
       fgMask: null,
       tint: 'brightness(0.93) saturate(1.05) sepia(0.14)',
-    } : null));
+    });
 
     const nextVisitor = (scene && slot && visitors.length > 0) ? visitors[0] : null;
     const prev = this.activeVisitor;
@@ -515,7 +536,7 @@ export class RvCardController {
       const txtEl = prev.bubble?.querySelector('.rv-oc-bubble-text');
       if (actEl && actEl.textContent !== nextVisitor.activity) actEl.textContent = nextVisitor.activity;
       if (txtEl && txtEl.textContent !== nextVisitor.bubble) txtEl.textContent = nextVisitor.bubble;
-      if (landscape) this.layoutLandscapeOc();
+      this.layoutLandscapeOc();
       return;
     }
 
@@ -566,7 +587,8 @@ export class RvCardController {
     const prefersReduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const useAnimated = !prefersReduced && Boolean(profile.idleAnim);
 
-    if (slot.fgMask && !landscape) {
+    // Framed Galgame / AVG overlay portraits are not occluded by foreground masks.
+    if (false && slot.fgMask && !landscape) {
       if (this.fgMaskEl.getAttribute('src') !== slot.fgMask) {
         this.fgMaskEl.src = slot.fgMask;
       }
@@ -607,12 +629,10 @@ export class RvCardController {
     `;
 
     wrap.appendChild(img);
-    if (landscape) {
-      wrap.classList.add('is-landscape');
-      bubble.className = 'rv-oc-bubble is-landscape';
-    } else {
-      wrap.appendChild(bubble);
-    }
+    // Both portrait (70% Galgame) and landscape (75% waist-up) use the framed overlay layer.
+    wrap.classList.add('is-landscape');
+    wrap.classList.toggle('is-portrait-gal', !landscape);
+    bubble.className = 'rv-oc-bubble is-landscape' + (landscape ? '' : ' is-portrait-gal');
 
     const shouldFadeIn = !orientationChanged;
     if (shouldFadeIn) {
@@ -628,13 +648,9 @@ export class RvCardController {
     wrap.addEventListener('click', openChat);
     bubble.addEventListener('click', openChat);
 
-    if (landscape) {
-      this.landscapeLayerEl.appendChild(wrap);
-      this.landscapeLayerEl.appendChild(bubble);
-      this.layoutLandscapeOc();
-    } else {
-      this.ocLayerEl.appendChild(wrap);
-    }
+    this.landscapeLayerEl.appendChild(wrap);
+    this.landscapeLayerEl.appendChild(bubble);
+    this.layoutLandscapeOc();
 
     this.activeVisitor = {
       roomId: this.currentRoomId,
@@ -802,8 +818,8 @@ export class RvCardController {
     const scene = RV_SCENES.find((s) => s.id === this.currentRoomId);
     const visitors = deckLedger.getOcsInRvRoom(this.currentRoomId);
     if (visitors.length > 0 && scene && scene.ocSlot && this.panMin < 0) {
-      const cw = parseFloat(this.canvasEl.style.width) || window.innerWidth;
-      const targetX = -(scene.ocSlot.x / 100) * cw + window.innerWidth * 0.5;
+      const cw = parseFloat(this.canvasEl.style.width) || viewportSize().w;
+      const targetX = -(scene.ocSlot.x / 100) * cw + viewportSize().w * 0.5;
       this.panX = Math.max(this.panMin, Math.min(this.panMax, targetX));
       this.applyPanTransform();
     }

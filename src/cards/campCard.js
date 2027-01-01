@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildCampScene, CAMERA_VANTAGES } from './campScene.js';
 import { OcSystem } from './ocSystemDeck.js';
 import { deckLedger } from '../deck/deckLedger.js';
+import { viewportSize, pointerPoint, localElementPoint } from '../deck/viewport.js';
 import { ICONS } from '../icons.js';
 
 export class CampCardController {
@@ -47,7 +48,7 @@ export class CampCardController {
     const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 768;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    { const vs = viewportSize(); this.renderer.setSize(vs.w, vs.h); }
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -58,7 +59,7 @@ export class CampCardController {
 
     this.scene = new THREE.Scene();
     this.BASE_FOV = 39;
-    this.camera = new THREE.PerspectiveCamera(this.BASE_FOV, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 150);
+    this.camera = new THREE.PerspectiveCamera(this.BASE_FOV, viewportSize().w / Math.max(1, viewportSize().h), 0.1, 150);
     this.updateCameraProjection();
     window.addEventListener('resize', () => this.updateCameraProjection());
 
@@ -107,8 +108,9 @@ export class CampCardController {
 
   updateCameraProjection() {
     if (!this.camera || !this.renderer) return;
-    const w = window.innerWidth;
-    const h = Math.max(1, window.innerHeight);
+    const vs = viewportSize();
+    const w = vs.w;
+    const h = Math.max(1, vs.h);
     const aspect = w / h;
     if (aspect < 1.0) {
       const targetH = 1.12;
@@ -188,18 +190,20 @@ export class CampCardController {
       if (!this.active) return;
       this.isDragging = true;
       this.dragMoved = false;
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
+      const p0 = pointerPoint(e);
+      this.lastX = p0.x;
+      this.lastY = p0.y;
       this.velYaw = 0;
       this.velPitch = 0;
     });
 
     window.addEventListener('pointermove', (e) => {
       if (!this.isDragging || !this.active) return;
-      const dx = e.clientX - this.lastX;
-      const dy = e.clientY - this.lastY;
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
+      const p1 = pointerPoint(e);
+      const dx = p1.x - this.lastX;
+      const dy = p1.y - this.lastY;
+      this.lastX = p1.x;
+      this.lastY = p1.y;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.dragMoved = true;
 
       const yawDelta = -dx * 0.0046;
@@ -214,9 +218,9 @@ export class CampCardController {
       if (!this.isDragging) return;
       this.isDragging = false;
       if (!this.dragMoved && this.active && e.clientX != null) {
-        const rect = dom.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        const lp = localElementPoint(dom, e.clientX, e.clientY);
+        pointer.x = lp.x * 2 - 1;
+        pointer.y = -(lp.y * 2 - 1);
         raycaster.setFromCamera(pointer, this.camera);
 
         // 1. Check active (entity-conserved!) OCs & cat
